@@ -5,6 +5,77 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 2026-12-27
+
+Minor release adding `vectra-ui`, a standalone single-binary graph explorer
+for `.vg` snapshot files. The engine, server wire protocol, and all existing
+binaries are unchanged; this release is additive and backward compatible.
+
+### Highlights
+
+- **Graph exploration in one binary.** `bin/vectra-ui -snapshot graph.vg` loads
+  a snapshot directly with `vectra.LoadFile` and serves an embedded Vue 3 +
+  daisyUI + Sigma 4 (WebGL 2) UI on `-http` (default `:8080`). No raft, data
+  directory, or authentication is required.
+- **Search, expand, highlight.** Substring search over node `key` and `label`;
+  neighborhood expansion with direction (`out` / `in` / `both`), 1–5 hops,
+  optional edge-label filter and element cap; subgraph highlighting with a
+  property inspector.
+- **Build-time frontend embedding.** `make build` runs `build-ui` first, so
+  every binary embeds the freshly built Vite single-file frontend via
+  `//go:embed`.
+
+### Added
+
+- `cmd/vectra-ui` (`main.go`, `handler.go`): read-only HTTP API with
+  `GET /v1/health`, `GET /v1/stats`, `GET /v1/nodes/{key}`, `POST /v1/cypher`,
+  and `POST /v1/query` (BFS supporting `out`, `in`, and `both` directions).
+  Write Cypher statements are rejected with `403 READ_ONLY`. Unknown `/v1/*`
+  routes return JSON 404 rather than falling back to the UI shell.
+- `ui/`: Vue 3 + TypeScript + daisyUI 5 + Tailwind CSS 4 + Sigma 4.1 +
+  graphology + ForceAtlas2 frontend. Vite `vite-plugin-singlefile` inlines
+  JS and CSS into `cmd/vectra-ui/web/index.html`, embedded in the binary.
+  `ui/bench-ui.mjs` provides a CDP-based page benchmark (`npm run bench`).
+- `Makefile` targets `build-ui` and `test-ui-e2e`; `build` now depends on
+  `build-ui`, and `test` includes the Vitest suite.
+- `ui/e2e/fixtures/sample.vg`: small deterministic snapshot for browser e2e
+  tests.
+
+### Changed
+
+- `README.md` and `README.zh-CN.md`: added the `vectra-ui` section in both
+  languages.
+- `.gitignore`: ignore frontend test/benchmark artifacts and local workspace
+  metadata.
+
+### Fixed
+
+- Sigma 4 partial refresh could throw `edge "<id>" can't be repaint` when
+  neighborhood expansion added new edges immediately before highlight
+  attributes were updated; the renderer now indexes new elements before
+  attribute updates.
+
+### Documentation
+
+- Snapshot producers must call `g.Seal()` before `g.SaveFile(path)`; an
+  unsealed graph persists only the merged base and `LoadFile` sees an empty
+  graph. Documented in both READMEs.
+
+### Testing
+
+- Go unit and boundary tests (`cmd/vectra-ui/handler_test.go`): UI/API routes,
+  write rejection, Cypher and BFS boundary cases, oversized bodies, and
+  embedded-asset freshness.
+- Go binary e2e test (`cmd/vectra-ui/e2e_test.go`): builds the real binary,
+  starts it against a `.vg` snapshot, and verifies the embedded UI and API.
+- Vitest unit/boundary tests (`ui/tests/`): 15 tests covering query escaping,
+  limits, label validation, response parsing, graph construction, and
+  highlight state.
+- Playwright browser e2e (`ui/e2e/explorer.spec.ts`): 3 tests covering load,
+  search, 1-hop highlight, direction controls, and empty-result handling.
+
+[0.15.0]: https://github.com/projanvil/vectra/compare/v0.14.4...v0.15.0
+
 ## [0.14.4] - 2026-11-01
 
 Internal-quality follow-up to the v0.14.3 audit-closure arc (review-ledger
