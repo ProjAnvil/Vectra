@@ -37,7 +37,7 @@ MCP_VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null)
 # goget-smoke: version the smoke releases into its throwaway mirror
 VERSION ?= 0.15.0
 
-.PHONY: help bench build test vet fmt clean deepclean race allocs goget-smoke
+.PHONY: help bench build-ui build test test-ui-e2e vet fmt clean deepclean race allocs goget-smoke
 
 help: ## show this help
 	@awk -F ':.*## ' '/^[a-zA-Z][a-zA-Z_-]*:.*## / {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -56,7 +56,12 @@ bench: ## run the stress benchmark, e.g. make bench [SIZE=medium] [MODE=http] [W
 	    -datadir "$$dir/data" -out "$$dir/report.md" $(BENCH_EXTRA)) \
 	  && { cat "$$dir/report.md" 2>/dev/null || true; }
 
-build: ## build all binaries into bin/ (vectra-server, vectra-bench, vectra-cli, vectra-mcp)
+build-ui: ## build the embedded vectra-ui frontend (run before every go build)
+	npm --prefix ui ci --no-audit --no-fund
+	npm --prefix ui run build
+
+build: build-ui ## build all binaries into bin/ (vectra-server, vectra-bench, vectra-cli, vectra-mcp, vectra-ui)
+	go build -o bin/vectra-ui ./cmd/vectra-ui
 	cd server && go build -o ../bin/vectra-server ./cmd/vectra-server
 	cd server && go build -o ../bin/vectra-bench  ./cmd/vectra-bench
 	cd server && go build -o ../bin/vectra-cli    ./cmd/vectra-cli
@@ -66,8 +71,12 @@ build: ## build all binaries into bin/ (vectra-server, vectra-bench, vectra-cli,
 	    go build -o ../bin/vectra-mcp ./cmd/vectra-mcp; \
 	fi
 
-test: ## run all tests (three modules)
+test: ## run all tests (three modules + vectra-ui frontend unit/boundary tests)
 	@for m in $(MODULES); do echo "== go test $$m =="; (cd $$m && go test ./...) || exit 1; done
+	npm --prefix ui test
+
+test-ui-e2e: ## run Playwright browser e2e tests against the built vectra-ui
+	npm --prefix ui run test:e2e
 
 race: ## run the root module test suite under the race detector (slow; README shape: -count=1 -timeout 40m)
 	go test -race ./... -count=1 -timeout 40m

@@ -5,6 +5,11 @@ bin/
 *.tmp
 node_modules/
 dist/
+ui/test-results/
+ui/playwright-report/
+ui/screenshots/
+ui/e2e/fixtures/large.vg
+.workbuddy/
 __pycache__/
 *.pyc
 .DS_Store

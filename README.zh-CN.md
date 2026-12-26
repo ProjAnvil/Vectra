@@ -251,6 +251,28 @@ Summary: created 1 nodes
 > :q
 ```
 
+## vectra-ui（图浏览器）
+
+`make build` 同时产出 `bin/vectra-ui`（源码：`cmd/vectra-ui` + `ui/`）——独立的单二进制 `.vg` 快照图浏览器。与 `vectra-server` 不同，它不需要数据目录、raft 或认证。启动后用 `vectra.LoadFile` 载入单个快照，在同一端口提供只读 API 与内嵌的 Vue 3 + daisyUI + Sigma 4（WebGL 2）前端。
+
+```bash
+./bin/vectra-ui -snapshot graph.vg -http :8080
+# 浏览器打开 http://127.0.0.1:8080
+```
+
+| 标志 | 默认值 | 含义 |
+|---|---|---|
+| `-snapshot` | 空 | `.vg` 快照文件路径（空 = 空图） |
+| `-http` | `:8080` | HTTP 监听地址 |
+
+快照文件注意：生成方在 `g.SaveFile(path)` 前必须调用 `g.Seal()`；未 Seal 的图只保存已合并的 base，`LoadFile` 会读到空图。
+
+页面启动时有界载入全图概览，之后支持按节点 `key` 与 `label` 子串搜索、1–5 跳邻域展开（方向 `out` / `in` / `both`）、可选的边标签过滤与元素上限，以及子图高亮（锚点橙色、邻居蓝色、关联边橙色，其余元素降灰）。点击节点或边可在侧栏查看属性。搜索是大小写敏感的 `CONTAINS` 子串匹配，不做拼写容错模糊查询。画布渲染元素上限 5000（`ui/src/api.ts` 的 `MAX_LIMIT`）。
+
+只读 HTTP 端点：`GET /v1/health`、`GET /v1/stats`、`GET /v1/nodes/{key}`、`POST /v1/cypher`、`POST /v1/query`。Cypher 写语句返回 `403 READ_ONLY`。`GET /` 返回内嵌的单文件 HTML（`cmd/vectra-ui/web/index.html`）。
+
+**构建联动。** `make build` 依赖 `build-ui`，后者执行 `npm --prefix ui ci` 与 `npm --prefix ui run build`。Vite（`vite-plugin-singlefile`）把 JS/CSS 全部内联到单个 `index.html`，`//go:embed` 在编译期把它打进二进制。因此每次构建二进制都会带上新构建的前端产物。`make test` 包含 Vitest 单元与边界测试；`make test-ui-e2e` 运行针对构建产物的 Playwright 浏览器 e2e 测试。
+
 ## 事务
 
 v0.4 起服务端在同一条 raft 日志上支持**交互式乐观事务**——基于每键版本表（各键最后被改的 raft index）的 OCC。会话期间不持任何锁；验证只是 `fsm.Apply` 内的确定性查表，每个副本必然得出相同的提交/冲突结论：

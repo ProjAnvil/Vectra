@@ -259,6 +259,49 @@ Summary: created 1 nodes
 > :q
 ```
 
+## vectra-ui (graph explorer)
+
+`make build` also emits `bin/vectra-ui` (source: `cmd/vectra-ui` + `ui/`) — a
+standalone, single-binary graph explorer for `.vg` snapshot files. Unlike
+`vectra-server`, it needs no data directory, no raft, and no auth. It loads
+one snapshot with `vectra.LoadFile` and serves a read-only API plus an
+embedded Vue 3 + daisyUI + Sigma 4 (WebGL 2) frontend from the same port.
+
+```bash
+./bin/vectra-ui -snapshot graph.vg -http :8080
+# open http://127.0.0.1:8080 in a browser
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-snapshot` | empty | path to a `.vg` snapshot file (empty = empty graph) |
+| `-http` | `:8080` | HTTP listen address |
+
+Notes on snapshot files: call `g.Seal()` before `g.SaveFile(path)` in producer
+code; an unsealed graph saves only the merged base and `LoadFile` sees an
+empty graph.
+
+The UI loads a bounded overview on startup, then supports substring search
+over node `key` and `label`, 1–5 hop neighborhood expansion with direction
+(`out` / `in` / `both`), optional edge-label filter and element cap, and
+subgraph highlighting (anchor in amber, neighborhood in blue, connecting
+edges in orange, everything else dimmed). Clicking any node or edge shows its
+properties in the side panel. Search is case-sensitive `CONTAINS`, not
+typo-tolerant fuzzy search. Rendered elements are capped at 5000
+(`MAX_LIMIT` in `ui/src/api.ts`).
+
+Read-only HTTP endpoints: `GET /v1/health`, `GET /v1/stats`,
+`GET /v1/nodes/{key}`, `POST /v1/cypher`, `POST /v1/query`. Write Cypher
+statements return `403 READ_ONLY`. `GET /` serves the embedded single-file
+HTML from `cmd/vectra-ui/web/index.html`.
+
+**Build integration.** `make build` depends on `build-ui`, which runs
+`npm --prefix ui ci` and `npm --prefix ui run build`. Vite (`vite-plugin-singlefile`)
+inlines all JS and CSS into one `index.html`, which `//go:embed` compiles into
+the binary. Every binary build therefore embeds the freshly built frontend.
+`make test` includes Vitest unit/boundary tests; `make test-ui-e2e` runs
+Playwright browser e2e tests against the built binary.
+
 ## Transactions
 
 Since v0.4 the server supports **interactive optimistic transactions** on the same raft log — OCC against a per-key version table (each key's last-modified raft index). No locks are held across the conversation; validation is deterministic table lookups inside `fsm.Apply`, so every replica reaches the same commit/conflict decision:
